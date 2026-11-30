@@ -5,7 +5,13 @@ const IV_LENGTH = 12; // Standard for GCM
 const TAG_LENGTH = 16;
 
 function getEncryptionKey(): Buffer {
-  const secret = process.env.EMAIL_SYNC_ENCRYPTION_KEY || process.env.NEXTAUTH_SECRET || "career-ai-email-sync-secret-key-32b!";
+  const secret = process.env.EMAIL_SYNC_ENCRYPTION_KEY;
+  
+  // Fail closed if no secret is configured
+  if (!secret || secret.length < 32) {
+    throw new Error('EMAIL_SYNC_ENCRYPTION_KEY must be configured and at least 32 characters long');
+  }
+  
   // Generate 32-byte key from the secret
   return crypto.createHash("sha256").update(secret).digest();
 }

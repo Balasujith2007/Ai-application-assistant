@@ -7,8 +7,14 @@ import prisma from "@/lib/prisma";
  */
 export async function POST(req: Request) {
   try {
+    const secret = process.env.EMAIL_SYNC_WEBHOOK_SECRET;
+    
+    // Fail closed if no secret is configured
+    if (!secret || secret.length < 32) {
+      return NextResponse.json({ message: "Webhook secret not configured or too short" }, { status: 500 });
+    }
+    
     const authHeader = req.headers.get("x-webhook-secret") || req.headers.get("authorization");
-    const secret = process.env.EMAIL_SYNC_WEBHOOK_SECRET || "career-ai-default-webhook-secret";
 
     if (authHeader !== `Bearer ${secret}` && authHeader !== secret) {
       return NextResponse.json({ message: "Invalid webhook secret" }, { status: 401 });

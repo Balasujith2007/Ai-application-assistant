@@ -13,7 +13,7 @@ function getPool(): Pool {
     const maxConnections = parseInt(process.env.DB_POOL_MAX || '75', 10);
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: { rejectUnauthorized: true },
       max: maxConnections,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 30000,

@@ -1,28 +1,26 @@
+/**
+ * Per-route CORS helpers for the Apply-Agent / browser-extension API routes.
+ *
+ * These helpers are thin wrappers over the single centralized policy in
+ * lib/security/corsPolicy.ts. They intentionally keep their original exported
+ * names/signatures so existing routes keep working, but the origin decision now
+ * comes from the shared policy (exact ALLOWED_ORIGINS matching, explicit
+ * extension configuration, no wildcard, no localhost fallback in production).
+ */
+
+import { buildCorsHeaders, isOriginAllowed } from '@/lib/security/corsPolicy';
+
+/**
+ * @deprecated Use `isOriginAllowed` from '@/lib/security/corsPolicy' directly.
+ * Retained for backwards compatibility; it now enforces the full centralized
+ * policy rather than allowing every extension/localhost origin.
+ */
 export function isAllowedExtensionOrigin(origin: string | null): boolean {
-  if (!origin) return false;
-  if (origin.startsWith('chrome-extension://')) return true;
-  if (origin.startsWith('moz-extension://')) return true;
-  if (origin.startsWith('safari-web-extension://')) return true;
-  if (origin.startsWith('http://localhost:')) return true;
-  if (origin.startsWith('http://127.0.0.1:')) return true;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (appUrl && origin === appUrl.replace(/\/$/, '')) return true;
-  return false;
+  return isOriginAllowed(origin);
 }
 
 export function corsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('origin');
-  const allowOrigin = isAllowedExtensionOrigin(origin)
-    ? (origin as string)
-    : process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Max-Age': '86400',
-  };
+  return buildCorsHeaders(req.headers.get('origin'));
 }
 
 export function jsonWithCors(req: Request, body: unknown, status = 200) {

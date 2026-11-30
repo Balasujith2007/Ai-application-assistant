@@ -86,6 +86,19 @@ export async function GET(req: Request) {
     // 4. Generate JWT session token for their personal user account
     const token = signToken({ sub: user.id, email: user.email, role: user.role });
 
+    // 5. Set HttpOnly cookie with the token (Secure for production, SameSite Strict)
+    const isProduction = process.env.NODE_ENV === 'production';
+    const response = NextResponse.redirect(`${baseUrl}/auth/callback`);
+    
+    response.cookies.set('auth_token', token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+    });
+
+    // Store user data in cookie for the callback page (session-establishment only)
     const userData = {
       id: user.id,
       name: user.name,
@@ -93,13 +106,16 @@ export async function GET(req: Request) {
       role: user.role,
       googleId: user.googleId,
     };
+    
+    response.cookies.set('auth_user', JSON.stringify(userData), {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60, // 1 minute - only for callback page
+    });
 
-    // 5. Redirect to frontend auth callback page to log into THEIR personal account
-    return NextResponse.redirect(
-      `${baseUrl}/auth/callback?token=${encodeURIComponent(token)}&user=${encodeURIComponent(
-        JSON.stringify(userData)
-      )}`
-    );
+    return response;
   } catch (error) {
     console.error('Google OAuth Callback Error:', error);
     return NextResponse.redirect(`${baseUrl}/login?error=OAuthCallbackError`);

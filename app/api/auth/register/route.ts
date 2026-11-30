@@ -3,10 +3,9 @@ import prisma from '@/lib/prisma';
 import bcrypt from 'bcrypt';
 import { signToken } from '@/lib/serverAuth';
 import { applyRateLimit } from '@/lib/security/rateLimit';
-import { validateEmail, validatePassword, validateString, validateEnum, validatePayloadSize } from '@/lib/security/validation';
-import { ValidationError, ConflictError, handleApiError } from '@/lib/security/errorHandler';
-
-const ALLOWED_ROLES = ['STUDENT', 'MENTOR', 'FACULTY', 'HOD', 'PLACEMENT_CELL', 'ADMIN', 'SUPER_ADMIN'] as const;
+import { validateEmail, validatePassword, validateString, validatePayloadSize } from '@/lib/security/validation';
+import { ValidationError, ConflictError, AuthorizationError, handleApiError } from '@/lib/security/errorHandler';
+import { resolvePublicRegistrationRole, isPrivilegedRole } from '@/lib/security/registrationPolicy';
 
 export async function POST(req: Request) {
   // Apply rate limiting to register endpoint
@@ -34,7 +33,7 @@ export async function POST(req: Request) {
       throw new ValidationError(sizeCheck.error);
     }
 
-    const { name, email, password, role = 'STUDENT', department, employeeId } = body;
+    const { name, email, password, role, department, employeeId } = body;
 
     // Validate email
     const emailCheck = validateEmail(email);
@@ -54,13 +53,19 @@ export async function POST(req: Request) {
       throw new ValidationError(nameCheck.error);
     }
 
-    // Validate role if provided
-    if (role && role !== 'STUDENT') {
-      const roleCheck = validateEnum(role, ALLOWED_ROLES, 'Role');
-      if (!roleCheck.valid) {
-        throw new ValidationError(roleCheck.error);
+    // SECURITY: never trust a client-supplied role. Public (self-service)
+    // registration is only ever allowed to create the default STUDENT account;
+    // privileged/elevated roles must be granted through a separately authorised
+    // administrative workflow. Role assignment therefore happens entirely on the
+    // server, using a fixed value that no request can influence.
+    const roleResolution = resolvePublicRegistrationRole(role);
+    if (!roleResolution.ok) {
+      if (isPrivilegedRole(roleResolution.requestedRole)) {
+        throw new AuthorizationError(roleResolution.error);
       }
+      throw new ValidationError(roleResolution.error);
     }
+    const assignedRole = roleResolution.role;
 
     // Sanitize inputs
     const sanitizedName = name.trim().slice(0, 100);
@@ -79,7 +84,7 @@ export async function POST(req: Request) {
         name: sanitizedName,
         email: sanitizedEmail,
         password: hashedPassword,
-        role,
+        role: assignedRole,
         profile: {
           create: {
             department: sanitizedDepartment || undefined,

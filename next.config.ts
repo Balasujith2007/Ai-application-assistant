@@ -6,6 +6,13 @@ const nextConfig: NextConfig = {
   // Remove X-Powered-By header for security
   poweredByHeader: false,
 
+  // Pin Turbopack's project root to this directory so it does not walk up the
+  // filesystem and pick up an unrelated `package-lock.json` in a parent folder.
+  // `__dirname` resolves to this config file's directory (the project root).
+  turbopack: {
+    root: __dirname,
+  },
+
   serverExternalPackages: ['tesseract.js'],
 
   experimental: {

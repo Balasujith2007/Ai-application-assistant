@@ -1,30 +1,34 @@
 'use client';
 
 import React, { useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 
 function AuthCallbackHandler() {
-  const searchParams = useSearchParams();
   const router = useRouter();
   const { loginWithToken } = useAuth();
 
   useEffect(() => {
-    const token = searchParams.get('token');
-    const userStr = searchParams.get('user');
-
-    if (token && userStr) {
+    // Read token from HttpOnly cookie via server action
+    const establishSession = async () => {
       try {
-        const user = JSON.parse(decodeURIComponent(userStr));
-        loginWithToken(token, user);
+        const res = await fetch('/api/auth/session');
+        const data = await res.json();
+        
+        if (data.success && data.token && data.user) {
+          loginWithToken(data.token, data.user);
+          router.push('/dashboard/student');
+        } else {
+          router.push('/login?error=SessionEstablishmentFailed');
+        }
       } catch (err) {
-        console.error('Failed to parse OAuth user profile:', err);
-        router.push('/login?error=InvalidOAuthPayload');
+        console.error('Failed to establish OAuth session:', err);
+        router.push('/login?error=OAuthSessionError');
       }
-    } else {
-      router.push('/login?error=OAuthFailed');
-    }
-  }, [searchParams, loginWithToken, router]);
+    };
+
+    establishSession();
+  }, [loginWithToken, router]);
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 p-4">
